@@ -29,7 +29,7 @@ const F = { W: 0, H: 0, rot: 0, w: 0, h: 0 }, turn = $('turn'), root = document.
 function frame() {
   const w = innerWidth, h = innerHeight; if (typing()) return; const rot = h > w ? (me.flip ? 2 : 1) : 0, W = rot ? h : w, H = rot ? w : h; document.body.classList.toggle('wide', w > h * 1.05); document.body.classList.toggle('low', (w > h ? h : h * .62) < 345); root.setProperty('--fw', w + 'px'); root.setProperty('--fh', h + 'px');
   if (F.w === w && F.h === h && F.rot === rot) return; Object.assign(F, { W, H, rot, w, h }); const u = clamp(Math.min(W / 100, H / 47), 4, 10.500), s = turn.style; s.setProperty('--W', W + 'px'); s.setProperty('--H', H + 'px'); s.setProperty('--u', u.toFixed(3) + 'px'); F.u = u; turn.classList.toggle('r1', rot === 1); turn.classList.toggle('r2', rot === 2);
-  s.transform = rot === 1 ? `translate(${w}px,0) rotate(90deg)` : rot === 2 ? `translate(0,${h}px) rotate(-90deg)` : 'none'; if (!rot) unhint(); letGo(); measure(); fit(); for (const c of cars) c.size();
+  s.transform = rot === 1 ? `translate(${w}px,0) rotate(90deg)` : rot === 2 ? `translate(0,${h}px) rotate(-90deg)` : 'none'; if (!rot) unhint(); letGo(); measure(); fitHow(); for (const c of cars) c.size();
 }
 const loc = e => F.rot === 1 ? { x: e.clientY, y: F.w - e.clientX } : F.rot === 2 ? { x: F.h - e.clientY, y: e.clientX } : { x: e.clientX, y: e.clientY }; // a finger on the glass, in the controller's own directions
 const settle = () => { frame(); setTimeout(frame, 120); setTimeout(frame, 400); }; addEventListener('resize', settle); addEventListener('orientationchange', settle); addEventListener('focusout', () => setTimeout(() => { scrollTo(0, 0); frame(); }, 60));
@@ -98,7 +98,7 @@ const refresh = () => send({ t: 'team', team: -1 }); // asks the TV to send my s
 const clk = { off: null, list: [] }, tv = (t = now()) => clk.off == null ? null : t + clk.off, sync = () => send({ t: 'sync', a: +now().toFixed(1) });
 function synced(m) { const n = now(), rt = n - m.a; if (!(rt >= 0 && rt < 5000)) return; clk.list.push({ rt, off: m.b - (m.a + n) / 2, n }); while (clk.list.length > 1 && (clk.list.length > 24 || n - clk.list[0].n > 90000)) clk.list.shift(); const b = clk.list.reduce((x, y) => y.rt < x.rt ? y : x); clk.off = b.off; clk.rt = b.rt; }
 setInterval(() => { if (!up) return; sync(); if (view === 'form' || view === 'code') send({ t: 'hi' }); if (slow && S && want) refresh(); }, 2200);
-setInterval(() => { if (want && up && !S?.live && now() - joinAt > (slow ? 3500 : 2500)) join(); if (up && !document.hidden && now() - heard > (slow ? 10000 : 5500)) redial(); if (view === 'pad' && !up) drawNet(); }, 700);
+setInterval(() => { if (got && up && S && S.wait && !S.rdy && now() - gotAt > 1500) { gotAt = now(); send({ t: 'ready' }); } if (want && up && !S?.live && now() - joinAt > (slow ? 3500 : 2500)) join(); if (up && !document.hidden && now() - heard > (slow ? 10000 : 5500)) redial(); if (view === 'pad' && !up) drawNet(); }, 700);
 
 function hear(m) {
   if (m.t === 'sync') return synced(m);
@@ -106,15 +106,15 @@ function hear(m) {
   if (m.t === 's') return state(m);
   if (m.t === 'beats') { for (const b of m.list || []) if (!beats.some(o => o.at === b.at && o.k === String(b.k))) beats.push({ at: +b.at, k: String(b.k) }); beats.sort((a, b) => a.at - b.at); return; }
   if (m.t === 'say') { if (hostTry && /host/i.test(m.text)) { me.pin = ''; save(); hostTry = false; return; } toast(m.text, m.ms || 2600); return; }
-  if (m.t === 'buzz') { flash(m.k); buzz(m.k === 'bad' ? [90, 50, 90] : m.k === 'big' ? [70, 40, 70, 40, 200] : 45); if (m.k !== 'ok') { turn.classList.remove('jolt'); void turn.offsetWidth; turn.classList.add('jolt'); } }
+  if (m.t === 'buzz') { flash(m.k); buzz(m.k === 'bad' ? [90, 50, 90] : m.k === 'big' ? [70, 40, 70, 40, 200] : 45); if (m.k === 'bad') { turn.classList.remove('jolt'); void turn.offsetWidth; turn.classList.add('jolt'); } }
 }
 let hostTry = false, savedAt = 0;
 function state(m) {
   if (!want) return; const was = S; S = m; S.live = true; lostAt = 0; if (!was || !was.live) lastKey = '';
   let hello = 'You’re in! Find yourself on the TV'; if (asked != null && asked !== m.team) { hello = `${TEAMS[asked].name} filled up, so you’re on ${TEAMS[m.team].name}`; if (!fresh) toast(hello, 4500); } else if (was && was.team !== m.team && !was.live) toast(`You're on ${TEAMS[m.team].name} now`, 3500); asked = null; me.team = m.team; if (m.name) me.name = m.name; me.code = code; if (Date.now() - savedAt > 20000 || (was && was.team !== m.team) || !was) { me.at = savedAt = Date.now(); save(); }
   if (view !== 'pad' && view !== 'ren') { show('pad'); if (fresh) { fresh = false; if (F.rot) hint(hello); else toast(hello, 3800); } }
-  if (!was && me.pin && me.pinFor === code && !m.host) { hostTry = true; send({ t: 'host', pin: me.pin }); setTimeout(() => hostTry = false, 3000); } if (m.host && !(was && was.host)) { if (!hostTry) toast('You run the show now', 2600); hostTry = false; me.pinFor = code; save(); if (sheet === 'host') drawSheet(); }
-  if (m.paused && !(was && was.paused)) beats.length = 0; // the TV sends them again with new times
+  if (!was && me.pin && me.pinFor === code && !m.host) { hostTry = true; send({ t: 'host', pin: me.pin }); setTimeout(() => hostTry = false, 3000); } if (m.host && !(was && was.host)) { hostTry = false; me.pinFor = code; save(); if (sheet === 'host') drawSheet(); }
+  if (!(m.ph === 'intro' && m.wait)) got = false; if (m.paused && !(was && was.paused)) beats.length = 0; // the TV sends them again with new times
   if (was && was.ph !== m.ph) { if ($('toast').textContent.startsWith('You’re in!')) $('toast').classList.remove('on'); if (sheet && sheet !== 'host') close(); if (m.ph === 'lobby' || m.ph === 'result') beats.length = 0; } if (sheet) drawSheet(); draw();
 }
 
@@ -130,22 +130,29 @@ const guard = () => { try { if (!history.state || !history.state.g) history.push
 function show(v) { if (view !== v) { if (v === 'pad') guard(); view = v; document.body.className = document.body.className.replace(/\bv-\w+/g, '').trim() + ' v-' + v; cls(document.body, 'playing', v === 'pad'); if (v !== 'pad') letGo(); frame(); if (v === 'form') { car1.size(); setTimeout(() => car1.size(), 60); } measure(); } draw(); }
 const mixDark = c => '#' + hex(c).map(v => Math.round(v * .62).toString(16).padStart(2, '0')).join('');
 function draw() {
-  if (view === 'form') return form(); if (view !== 'pad') return; const T = S ? S.team : me.team ?? 0, was = pad; pad = padFor(); const m = pad.mode, group = m === 'hold' || m === 'tap' ? 'big' : BOTTOM[m] ? 'wait' : m, key = m + '|' + (pad.btn || '') + '|' + (m === 'beat' ? pad.keys.join() : '');
+  if (view === 'form') return form(); if (view !== 'pad') return; const T = S ? S.team : me.team ?? 0, was = pad; pad = padFor(); const m = pad.mode, group = m === 'hold' || m === 'tap' ? 'big' : BOTTOM[m] ? 'wait' : m, key = m + '|' + (pad.btn || '') + '|' + (m === 'beat' ? pad.keys.join() : '') + '|' + reading();
   if (key !== padKey) { padKey = key; const keep = was.mode === 'stick' && m === 'stick'; keep ? freeBtns() : letGo(); } // the controls changed under the thumbs: nothing may stay pressed
   const c = `t${T} m-${group} p-${m} ph-${S ? S.ph : 'none'}${pad.lobby ? ' lobby' : ''}${m === 'stick' && !pad.btn ? ' nobtn' : ''}${F.rot === 1 ? ' r1' : F.rot === 2 ? ' r2' : ''}${turn.classList.contains('jolt') ? ' jolt' : ''}`; if (turn.className !== c) { turn.className = c; measure(); }
   if (pad.color && /^#[0-9a-f]{6}$/i.test(pad.color)) { area.style.setProperty('--bc', pad.color); area.style.setProperty('--bs', mixDark(pad.color)); } else { area.style.removeProperty('--bc'); area.style.removeProperty('--bs'); }
   const nm = S ? S.name : me.name, an = S && !lookT ? S.animal : me.animal, sk = S && !lookT ? S.skin : me.skin; paint($('fc'), an, T, sk, 1); html($('wn'), esc(nm)); html($('wt'), `<span class="chip"><i>${teamIcon(T)}</i>${TEAMS[T].name}</span>`);
   $('hostb').hidden = !(S && S.host); cenDraw(T);
-  if (m === 'stick') { const L = pad.btn || '', g = $('go'); g.hidden = !L; $('thr').hidden = !pad.lobby; html(g.firstElementChild, esc(L)); html(g.lastElementChild, esc(pad.sub || '')); cls(g, 'w6', L.length === 5 || L.length === 6); cls(g, 'w8', L.length > 6); paint($('mid'), an, T, sk); }
+  if (m === 'stick') { const L = pad.btn || '', g = $('go'); g.hidden = !L; $('thr').hidden = !pad.lobby; html(g.firstElementChild, esc(L)); html(g.lastElementChild, esc(pad.sub || '')); cls(g, 'w6', L.length === 5 || L.length === 6); cls(g, 'w8', L.length > 6); }
   if (group === 'big') { const L = pad.label || (m === 'hold' ? 'HOLD' : 'TAP'), b = $('bigb'); html(b.querySelector('b'), esc(L)); html(b.querySelector('small'), esc(pad.sub || (m === 'hold' ? 'Press and hold' : 'Tap as fast as you can'))); cls(b, 'w8', L.length > 5); }
   if (m === 'tiles') drawTiles(); if (m === 'beat') beatOn(); if (group === 'wait') drawWait(T, an, sk);
-  if (S && S.game && S.ph === 'intro') { const c = $('card'); html(c.children[1], esc(S.game.title)); html(c.children[2], esc(S.game.how)); cls(c, 'lg', (S.game.how || '').length > 46); fit(); } drawNet();
+  if (S && S.ph === 'intro') html($('card'), S.wait ? 'Practice while the others get ready' : 'Get ready!'); drawHow(); drawNet();
 }
-/** a long how-to line must never run off a small phone */
-function fit() { const c = $('card'); c.style.fontSize = ''; const w = c.offsetWidth, m = F.W - 24; c.style.scale = w > m ? (m / w).toFixed(3) : ''; c.style.transformOrigin = '50% 0'; }
+/** how to play, before every round: read it, tap Got it, then practice with the real controls. It can only cover the controls while the TV is waiting */
+let got = false, gotAt = 0, howAt = 0; const reading = () => !!(S && S.live && S.ph === 'intro' && S.wait && !S.rdy && !got && !S.paused && S.game);
+function drawHow() {
+  const on = reading(), e = $('how'); if (!on) { if (howAt) { howAt = 0; e.classList.remove('on', 'ok'); } return; } const g = S.game, st = (g.steps && g.steps.length ? g.steps : [g.how]).slice(0, 3);
+  html(e, `<div class="hw"><div class="hf"><small>Round ${S.round} of ${S.rounds}</small><h1>${esc(g.title)}</h1><ol>${st.map((t, i) => `<li><i>${i + 1}</i><span>${esc(t)}</span></li>`).join('')}</ol></div></div><div class="hb">${S.host ? `<button class="b pill gold" data-act="host">${icon('host')}Host</button>` : ''}<button class="rnd" data-act="ready"><b>Got it!</b></button></div>`);
+  if (!howAt) { const t = howAt = now(); e.classList.add('on'); setTimeout(() => { if (howAt === t) e.classList.add('ok'); }, 1300); } fitHow(); // the button wakes up a moment later, so a thumb that was still jumping cannot skip the card
+}
+function fitHow() { const e = $('how').querySelector('.hw'); if (!e || !reading()) return; const f = e.firstElementChild; for (const k of [1.450, 1.350, 1.250, 1.150, 1.070, 1, .93, .86, .79, .72, .65, .58]) { const z = F.u * k; f.style.fontSize = z.toFixed(2) + 'px'; if (f.offsetHeight <= e.clientHeight && f.scrollWidth <= e.clientWidth + 1 && f.querySelector('h1').offsetHeight < z * 8 && [...f.querySelectorAll('span')].every(t => t.offsetHeight < z * 10.500)) break; } } // as big as it goes: title on one line, each step on two at most
+function ready() { if (!$('how').classList.contains('ok')) return; got = true; gotAt = now(); send({ t: 'ready' }); draw(); }
 function cenDraw(T) {
   let h = ''; if (!S) h = ''; else if (S.paused) h = '<span class="ttl">Paused</span>'; else if (S.ph === 'lobby') h = `<button class="b pill" data-act="look">${icon('look')}Onesie</button><button class="b pill" data-act="team">${icon('team')}Team</button>`;
-  else if (S.ph === 'end') h = '<span class="ttl">That’s the show!</span>'; else if (S.note && S.ph === 'play') h = `<span class="note ${S.note.length > 26 ? 'long' : ''}">${esc(S.note)}</span>`; else h = `<span class="ttl"><small>Round ${S.round} of ${S.rounds}</small>${S.ph === 'intro' ? 'Get ready' : esc(S.game ? S.game.title : '')}</span>`; html($('cen'), h);
+  else if (S.ph === 'end') h = '<span class="ttl">That’s the show!</span>'; else if (S.note && S.ph === 'play') h = `<span class="note ${S.note.length > 26 ? 'long' : ''}">${esc(S.note)}</span>`; else if (S.game && (S.ph === 'play' || S.ph === 'intro')) h = `<span class="rem ${S.game.how.length > 44 ? 'long' : ''}">${esc(S.game.how)}</span>`; else h = `<span class="ttl"><small>Round ${S.round} of ${S.rounds}</small>${esc(S.game ? S.game.title : '')}</span>`; html($('cen'), h);
 }
 // how a round went: a wink, not a lecture. Picked by round so it does not change while you read it
 const WINK = [['Easy. Almost rude.', 'Somebody practiced.', 'Save some points for the others!', 'Who let them be this good?'], ['So close it hurts.', 'Second is just shy first.', 'One more snack and you had it.'], ['Bronze is a warm color.', 'It’s called a comeback story.', 'Blame the phone.'], ['The onesie looked great though.', 'Saving energy, very smart.', 'Everyone loves an underdog.', 'It was the lag. Sure.']];
@@ -156,8 +163,8 @@ function drawWait(T, an, sk) {
     const board = `<div class="lb">${ord.map(i => `<div class="lr t${i} ${i === T ? 'me' : ''}"><span>${NTH[rank(sc, i)]}</span><i>${teamIcon(i)}</i><div class="nm">${TEAMS[i].name}${rank(sc, i) === 0 && sc[i] > 0 ? icon('crown') : ''}</div><strong>${sc[i]}</strong></div>`).join('')}</div>`;
     h = m === 'end' ? `<div class="wt"><b class="${win ? 'big' : ''}">${win ? 'Champions!' : `${NTH[over]} place`}</b><p>${win ? 'Take a bow, then look up for the awards' : 'Look up, the silly awards are next'}</p>${board}</div>` : `<div class="wt"><b>${win ? 'You won it!' : `${NTH[pl]} place`} <em>+${pts ? pts[T] : 0}</em></b><p>${WINK[pl][(S.round || 0) % WINK[pl].length]}</p>${board}</div>`;
   } else if (m === 'wait') { const t = pad.text || 'Hang on'; h = `<div class="wt ${t.length > 22 ? 'lg' : ''}"><b>${esc(t)}</b>${pad.sub ? `<p>${esc(pad.sub)}</p>` : ''}</div>`; } else h = '';
-  k = m === 'none' ? '' : `<div class="panel"><div class="pic ${win ? 'win' : ''}" style="--cy:${{ bunny: 1, reindeer: 6, dragon: 14, shark: 14, dino: 15 }[an] ?? 17}">${crown ? `<span class="crw">${icon('crown')}</span>` : ''}<canvas width="400" height="400"></canvas></div>`;
-  if (w._k !== k) { w._k = k; w.innerHTML = k && k + '<div class="tx"></div></div>' + (win ? `<div class="cf">${Array.from({ length: 26 }, (_, i) => `<i style="left:${(i * 37 + 5) % 100}%;background:${['#ff6b7f', '#ffc940', '#4fa9ff', '#41c481', '#fff'][i % 5]};animation-delay:${-(i * .37 % 2.600).toFixed(2)}s;animation-duration:${(2.200 + i % 5 * .3).toFixed(1)}s"></i>`).join('')}</div>` : ''); }
+  const conf = win ? `<div class="cf">${Array.from({ length: 12 }, (_, i) => `<i style="left:${(i * 37 + 5) % 100}%;background:${TEAMS[T][i % 2 ? 'light' : 'color']};animation-delay:${(i * .13 % .9).toFixed(2)}s"></i>`).join('')}</div>` : ''; k = m === 'none' ? '' : `<div class="panel">${conf}<div class="pic ${win ? 'win' : ''}" style="--cy:${T === 0 ? 8 : { bunny: 1, reindeer: 6, dragon: 14, shark: 14, dino: 15 }[an] ?? 17}">${crown ? `<span class="crw">${icon('crown')}</span>` : ''}<canvas width="400" height="400"></canvas></div>`;
+  if (w._k !== k) { w._k = k; w.innerHTML = k && k + '<div class="tx"></div></div>'; }
   if (k) { html(w.querySelector('.tx'), h); paint(w.querySelector('canvas'), an, T, sk); }
 }
 function drawNet() {
@@ -167,7 +174,7 @@ function drawNet() {
   else h = `<h1>Can’t find the TV</h1><p>Still trying. Check that your phone has internet.</p><div class="bs"><button class="b go" data-act="retry">Try now</button>${LAN ? '' : '<button class="b" data-act="code">Other code</button>'}</div>`;
   if (n._h !== h) { n._h = h; n.innerHTML = `<div><canvas width="400" height="400"></canvas><div>${h}</div></div>`; paint(n.querySelector('canvas'), me.animal, me.team ?? 0, me.skin); }
 }
-let toastT; function toast(t, ms = 1800) { for (const e of [$('toast'), $('toast1')]) { e.textContent = t; e.classList.add('on'); } clearTimeout(toastT); toastT = setTimeout(() => { $('toast').classList.remove('on'); $('toast1').classList.remove('on'); }, ms); }
+let toastT; function toast(t, ms = 1800) { if ($('how')?.classList.contains('on')) return; for (const e of [$('toast'), $('toast1')]) { e.textContent = t; e.classList.add('on'); } clearTimeout(toastT); toastT = setTimeout(() => { $('toast').classList.remove('on'); $('toast1').classList.remove('on'); }, ms); }
 function flash(k) { const f = $('flash'); f.className = ''; void f.offsetWidth; f.className = ['ok', 'bad', 'big'].includes(k) ? k : 'ok'; }
 document.querySelector('#hint .ph').innerHTML = icon('phone'); let hintT, after = ''; function hint(t) { after = t; cls($('hint'), 'on', true); clearTimeout(hintT); hintT = setTimeout(unhint, 4200); } function unhint() { if (!$('hint').classList.contains('on')) return; clearTimeout(hintT); cls($('hint'), 'on', false); toast(after, 3800); } $('hint').addEventListener('pointerup', unhint);
 
@@ -198,7 +205,7 @@ function aim() {
 }
 function stickOff() { st.id = null; st.x = st.y = 0; if (raf) cancelAnimationFrame(raf); raf = 0; knob.style.transform = 'translate(0px,0px)'; glow.style.opacity = 0; flush(); }
 const freeBtns = () => { held.clear(); for (const b of area.querySelectorAll('.on')) b.classList.remove('on'); flush(); };
-function letGo(quiet) { alive.clear(); acts.clear(); held.clear(); for (const b of turn.querySelectorAll('.on:not(.toast,#net,#sheet)')) b.classList.remove('on'); if (quiet) { lastKey = '0,0,0'; clearTimeout(sendT); clearTimeout(flush.r); } stickOff(); }
+function letGo(quiet) { alive.clear(); acts.clear(); held.clear(); for (const b of turn.querySelectorAll('.on:not(.toast,#net,#sheet,#how)')) b.classList.remove('on'); if (quiet) { lastKey = '0,0,0'; clearTimeout(sendT); clearTimeout(flush.r); } stickOff(); }
 const press = (k, t) => { const at = tv(t); send(at == null ? { t: 'b', k } : { t: 'b', k, at: Math.round(at) }); }, off = (el, q) => { const b = el.offsetWidth / 2, x = el.offsetLeft + b, y = el.offsetTop + b + area.offsetTop; return Math.hypot(q.x - x, q.y - y) - b; };
 area.addEventListener('pointerdown', e => {
   if (e.target.closest('[data-act]') || view !== 'pad' || !S) return; const q = loc(e), m = pad.mode, t = stamp(e); alive.add(e.pointerId);
@@ -221,34 +228,34 @@ document.addEventListener('touchend', e => { if (!e.touches.length && (st.id != 
 document.addEventListener('touchcancel', () => letGo(), { passive: true });
 
 // ---------- moves to the beat, judged right here so the answer comes at once ----------
-const beats = [], cv = $('pbeat'), HUE = { 0: '#ff6b9d', 1: '#ffb52e', 2: '#41c481', 3: '#4fa9ff' }, ROT = { 0: 0, 1: 180, 2: 90, 3: -90 }, AP = new Path2D(ARROW), LEAD = 1600, PERFECT = 160, GOOD = 340; let braf = 0, zones = [], pops = [], combo = 0;
-function zoneSet() { const k = pad.keys || ['a'], four = k.length === 4 && ['0', '1', '2', '3'].every(v => k.includes(v)), ord = four ? ['0', '3', '2', '1'] : k; if (zones.map(z => z.k).join() !== ord.join()) { zones = ord.map(v => ({ k: v, at: 0, ok: 0 })); combo = 0; } }
+const beats = [], cv = $('pbeat'), HUE = { 0: '#ff6b9d', 1: '#ffb52e', 2: '#41c481', 3: '#4fa9ff' }, ROT = { 0: 0, 1: 180, 2: 90, 3: -90 }, AP = new Path2D(ARROW), LEAD = 1600, PERFECT = 160, GOOD = 340; let braf = 0, zones = [], pops = [];
+function zoneSet() { const k = pad.keys || ['a'], four = k.length === 4 && ['0', '1', '2', '3'].every(v => k.includes(v)), ord = four ? ['0', '3', '2', '1'] : k; if (zones.map(z => z.k).join() !== ord.join()) { zones = ord.map(v => ({ k: v, at: 0, ok: 0 })); } }
 const zone = x => { zoneSet(); return zones[clamp(Math.floor(x / F.W * zones.length), 0, zones.length - 1)]; };
 function hit(z, t) {
   const T = tv(t); press(z.k, t); if (T == null) return; let b = null, bd = 1e9; for (const o of beats) if (!o.r && o.k === z.k && Math.abs(o.at - T) < bd) { b = o; bd = Math.abs(o.at - T); }
-  if (bd <= GOOD) { b.r = bd <= PERFECT ? 'perfect' : 'good'; combo++; z.ok = now(); buzz(b.r === 'perfect' ? 28 : 12); say(z, b.r === 'perfect' ? 'PERFECT!' : 'GOOD', b.r === 'perfect' ? '#ffdf5e' : '#fff', b.r); } else if (beats.some(o => !o.r && Math.abs(o.at - T) <= GOOD)) say(z, 'OTHER ONE!', '#ffd6e4'); else if (b && b.at - T < 750 && b.at > T) say(z, 'TOO SOON', '#ffd6e4');
+  if (bd <= GOOD) { b.r = bd <= PERFECT ? 'perfect' : 'good'; z.ok = now(); buzz(b.r === 'perfect' ? 28 : 12); say(z, b.r === 'perfect' ? 'PERFECT!' : 'GOOD', b.r === 'perfect' ? '#ffdf5e' : '#fff', b.r); } else if (b && b.at - T < 750 && b.at > T) say(z, 'TOO SOON', '#ffd6e4');
 }
-const say = (z, text, c, kind) => { pops = pops.filter(p => p.z !== z || p.kind); pops.push({ z, text, c, kind, t: now() }); if (pops.length > 8) pops.shift(); };
+const say = (z, text, c, kind) => { for (const p of pops) p.text = ''; pops.push({ z, text, c, kind, t: now() }); if (pops.length > 8) pops.shift(); };
 function beatOn() { zoneSet(); if (!braf) braf = requestAnimationFrame(beatDraw); }
 function beatDraw() {
   braf = 0; if (pad.mode !== 'beat' || view !== 'pad') return; braf = requestAnimationFrame(beatDraw); const d = Math.min(2, devicePixelRatio || 1), w = area.clientWidth, h = area.clientHeight, u = F.u, W = Math.round(w * d), H = Math.round(h * d); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const c = cv.getContext('2d'), n = now(), T = tv(n); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h); c.lineJoin = 'round'; c.textAlign = 'center'; c.textBaseline = 'middle';
   while (beats.length && T != null && beats[0].at < T - 1500) beats.shift(); const intro = S && S.ph === 'intro';
-  for (const b of beats) if (!b.r && T != null && b.at < T - GOOD) { b.r = 'miss'; combo = 0; const z = zones.find(z => z.k === b.k); z && say(z, 'MISS', '#d9c8ec'); }
+  for (const b of beats) if (!b.r && T != null && b.at < T - GOOD) { b.r = 'miss'; const z = zones.find(z => z.k === b.k); z && say(z, 'MISS', '#d9c8ec'); }
   const txt = (s, x, y, z, col) => { c.font = `800 ${z}px "Baloo 2",system-ui`; c.lineWidth = z * .24; c.strokeStyle = '#33264d'; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); }, ring = (x, y, r, lw, col) => { c.beginPath(); c.arc(x, y, Math.max(0, r), 0, 6.2832); c.lineWidth = lw; c.strokeStyle = col; c.stroke(); }, disc = (x, y, r, col) => { c.beginPath(); c.arc(x, y, r, 0, 6.2832); c.fillStyle = col; c.fill(); }, arrow = (k, x, y, r, col) => { c.save(); c.translate(x, y); c.rotate(ROT[k] * Math.PI / 180); c.scale(r / 32, r / 32); c.translate(-32, -32); c.fillStyle = col; c.fill(AP); c.restore(); };
   const one = zones.length === 1, tc = TEAMS[S ? S.team : 0], pop = (z, x, y) => { for (const p of pops) if (p.z === z) { const a = (n - p.t) / 620; if (a > 1) continue; if (p.kind) { c.globalAlpha = 1 - a; ring(x, y, z.R * (1 + a * .9), u * 1.600 * (1 - a) + 1, p.c); c.globalAlpha = 1; } } };
   if (one) {
     // one key: rings close in on the big button. Press when a ring touches it
     const z = zones[0], x = w / 2, y = h * (intro ? .62 : .52), R = z.R = Math.min(h * .29, w * .2), down = held.size && n - z.at < 160 ? .95 : 1, far = Math.min(w * .52, R * 3.300);
     for (const b of beats) { if (b.r || T == null) continue; const e = (b.at - T) / LEAD; if (e > 1 || e < -.22) continue; const q = Math.max(0, e), near = clamp(1 - Math.abs(b.at - T) / PERFECT, 0, 1); c.globalAlpha = e > .8 ? (1 - e) * 5 : e < 0 ? 1 + e * 4 : 1; ring(x, y, R + q * (far - R) + u * .8, u * 2.600, '#33264d'); ring(x, y, R + q * (far - R) + u * .8, u * 1.700, near > 0 ? '#ffdf5e' : '#fff'); c.globalAlpha = 1; }
-    const ok = n - z.ok < 220; disc(x, y + u * 1.600, R * down, tc.dark); disc(x, y, R * down, ok ? '#ffdf5e' : area.style.getPropertyValue('--bc') || tc.color); ring(x, y, R * down - u * .7, u * 1.100, 'rgba(255,255,255,.7)'); txt(pad.label || 'TAP', x, y + u * .6, Math.min(R * .62, R * 2.700 / (pad.label || 'TAP').length), '#fff'); pop(z, x, y); if (intro) return; for (const p of pops) if (n - p.t < 620) txt(p.text, x + (w * .33), y - u * 4 - (n - p.t) / 60, u * (p.kind ? 5.200 : 4), p.c); if (combo > 2) { txt(`${combo}`, x - w * .33, y - u * 2.500, u * 8, '#ffdf5e'); txt('in a row', x - w * .33, y + u * 3.500, u * 3, '#fff'); } return;
+    const ok = n - z.ok < 220; disc(x, y + u * 1.600, R * down, tc.dark); disc(x, y, R * down, ok ? '#ffdf5e' : area.style.getPropertyValue('--bc') || tc.color); ring(x, y, R * down - u * .7, u * 1.100, 'rgba(255,255,255,.7)'); txt(pad.label || 'TAP', x, y + u * .6, Math.min(R * .62, R * 2.700 / (pad.label || 'TAP').length), '#fff'); pop(z, x, y); if (intro) return; for (const p of pops) if (n - p.t < 620) txt(p.text, x + (w * .33), y - u * 4 - (n - p.t) / 60, u * (p.kind ? 5.200 : 4), p.c); return;
   }
   // four keys: moves fall down four wide lanes. Anywhere in the lane counts
   const m = u * 1.400, lw = w / zones.length, ty = h * (intro ? .72 : .62), R = Math.min(lw * .33, h * .17), top = -R; zones.forEach((z, i) => {
-    const x = lw * (i + .5), col = HUE[z.k] || tc.color; z.R = R; const lit = Math.max(0, 1 - (n - z.at) / 260); c.beginPath(); c.roundRect ? c.roundRect(i * lw + m / 2, u * 1.200, lw - m, h - u * 3.600, u * 3.500) : c.rect(i * lw + m / 2, u * 1.200, lw - m, h - u * 3.600); c.fillStyle = 'rgba(255,250,243,.72)'; c.fill(); if (lit) { c.globalAlpha = lit * .55; c.fillStyle = col; c.fill(); c.globalAlpha = 1; }
+    const x = lw * (i + .5), col = HUE[z.k] || tc.color; z.R = R; const lit = Math.max(0, 1 - (n - z.at) / 260); c.beginPath(); c.roundRect ? c.roundRect(i * lw + m / 2, u * 1.200, lw - m, h - u * 3.600, u * 3.500) : c.rect(i * lw + m / 2, u * 1.200, lw - m, h - u * 3.600); c.fillStyle = 'rgba(255,250,243,.9)'; c.fill(); if (lit) { c.globalAlpha = lit * .55; c.fillStyle = col; c.fill(); c.globalAlpha = 1; }
     disc(x, ty, R, '#fff'); ring(x, ty, R, u * 1.100, col); arrow(z.k, x, ty, R * .82, col); if (n - z.ok < 200) { disc(x, ty, R * 1.120, '#ffdf5e'); arrow(z.k, x, ty, R * .9, '#fff'); }
     for (const b of beats) { if (b.k !== z.k || T == null || (b.r && b.r !== 'miss')) continue; const e = (b.at - T) / LEAD; if (e > 1.050 || e < -.3) continue; const yy = ty - e * (ty - top); c.globalAlpha = b.r === 'miss' ? .25 : 1; disc(x, yy + u * .9, R * .96, mixDark(col)); disc(x, yy, R * .96, col); ring(x, yy, R * .82, u * .6, 'rgba(255,255,255,.75)'); arrow(z.k, x, yy, R * .8, '#fff'); c.globalAlpha = 1; }
     pop(z, x, ty); for (const p of pops) if (p.z === z && n - p.t < 620) txt(p.text, clamp(x, w * .13, w * .87), ty - R - u * 3 - (n - p.t) / 50, Math.min(u * 4.400, lw * .24), p.c);
-  }); if (combo > 3) txt(`${combo} in a row`, w / 2, u * 5, u * 3.600, '#ffdf5e');
+  });
 }
 
 // ---------- sheets over the controller ----------
@@ -269,9 +276,9 @@ function heads() { const h = $('hd'); if (!h) return; [...h.children].forEach((b
 function looked() { heads(); clearTimeout(lookT); lookT = setTimeout(sendLook, 900); } const sendLook = () => { clearTimeout(lookT); lookT = 0; send({ t: 'look', animal: me.animal, skin: me.skin }); if (S) { S.animal = me.animal; S.skin = me.skin; } draw(); }; // the TV drops you in again with every change, so only send where you stopped
 function act(a, v, el) {
   if (a === 'prev' || a === 'next') return (car2 || car1).step(a === 'prev' ? -1 : 1); if (a === 'skin') { me.skin = +v; save(); if (car2) { car2.redo(); looked(); } else { car1.redo(); form(); } return; } if (a === 'join') return enter(+v); if (a === 'an') { car2 && car2.show(v); return; }
-  if (a === 'lastcode') return setCode(me.code); if (a === 'code') { want = false; S = null; close(); hangUp(); code = ''; $('cd').value = ''; try { history.replaceState(null, '', location.pathname + location.search); } catch {} show('code'); drawCode(); return; } if (a === 'retry') return redial(); if (a === 'reload') return location.reload();
+  if (a === 'lastcode') return setCode(me.code); if (a === 'code') { want = false; S = null; close(); hangUp(); code = ''; $('cd').value = ''; try { history.replaceState(null, '', location.pathname + location.search); } catch {} show('code'); drawCode(); return; } if (a === 'retry') return redial(); if (a === 'ready') return ready(); if (a === 'reload') return location.reload();
   if (a === 'menu') return S && S.live && up && openSheet('menu'); if (a === 'host') return openSheet('host'); if (a === 'look' || a === 'team') return openSheet(a); if (a === 'close') { close(); draw(); return; }
-  if (a === 'find') { if (el.classList.contains('cool')) return; el.classList.add('cool'); setTimeout(() => el.classList.remove('cool'), 2600); send({ t: 'find' }); toast('Look for the ring on the TV'); return; }
+  if (a === 'find') { if (el.classList.contains('cool')) return; el.classList.add('cool'); setTimeout(() => el.classList.remove('cool'), 2600); send({ t: 'find' }); return; }
   if (a === 'setteam') { const t = +v; if (S && t !== S.team) { if (S.open && !S.open[t]) return toast(`${TEAMS[t].name} are full for now`); send({ t: 'team', team: t }); } close(); draw(); return; }
   if (a === 'flip') { me.flip = me.flip ? 0 : 1; save(); close(); frame(); draw(); return; } if (a === 'ren') { close(); $('nm2').value = me.name; show('ren'); $('nm2').focus(); return; } if (a === 'renx') { $('nm2').blur(); show('pad'); return; } if (a === 'renok') { const n = tidy($('nm2').value); $('nm2').blur(); if (n && n !== me.name) { me.name = n; save(); join(); if (S && S.ph === 'lobby') send({ t: 'look', animal: me.animal, skin: me.skin }); } show('pad'); return; }
   if (a === 'leave') { if (!sure) { sure = 1; drawSheet(); setTimeout(() => { sure = 0; if (sheet === 'menu') drawSheet(); }, 3000); return; } sure = 0; send({ t: 'leave' }); want = false; me.at = 0; me.team = null; save(); S = null; asked = null; close(); $('nm').value = me.name; show('form'); car1.redo(); return; }
@@ -281,7 +288,7 @@ function act(a, v, el) {
 $('nm2').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); act('renok'); } });
 // buttons on the controller answer when the finger lifts on them. On the upright screens a normal click is enough
 const acts = new Map(); turn.addEventListener('pointerdown', e => { const b = e.target.closest('[data-act]'); if (!b) return; b.classList.add('on'); acts.set(e.pointerId, { b, x: e.clientX, y: e.clientY }); });
-const done = ok => e => { const t = acts.get(e.pointerId); if (!t) return; acts.delete(e.pointerId); t.b.classList.remove('on'); if (ok && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 26) { buzz(8); act(t.b.dataset.act, t.b.dataset.v, t.b); } }; document.addEventListener('pointerup', done(true)); document.addEventListener('pointercancel', done(false));
+const done = ok => e => { const t = acts.get(e.pointerId); if (!t) return; acts.delete(e.pointerId); t.b.classList.remove('on'); if (ok && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 40) { buzz(8); act(t.b.dataset.act, t.b.dataset.v, t.b); } }; document.addEventListener('pointerup', done(true)); document.addEventListener('pointercancel', done(false));
 document.addEventListener('click', e => { const b = e.target.closest('.up [data-act]'); if (b) act(b.dataset.act, b.dataset.v, b); });
 
 // ---------- the browser must stay out of the way: no zoom, bounce, back swipe or magnifier ----------
@@ -292,5 +299,5 @@ let wl = null; async function awake() { try { if (navigator.wakeLock && !documen
 let away = 0, probe = 0; function back() { if (document.hidden) return; awake(); frame(); if (!code || view === 'code') return; const gone = away ? now() - away : 0; away = 0; clearTimeout(probe); if (!ws || !up) { if (!ws || gone > 1500) redial(); return; } clk.list.length = 0; const t = now(); send({ t: 'away', v: 0 }); sync(); refresh(); setTimeout(sync, 300); setTimeout(sync, 700); probe = setTimeout(() => { if (up && heard < t) redial(); }, slow ? 3500 : 1800); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { letGo(); send({ t: 'away', v: 1 }); away = now(); if (ws && !up) hangUp(); } else back(); }); addEventListener('pageshow', e => { if (e.persisted) back(); }); addEventListener('blur', () => { if (!typing()) letGo(); }); addEventListener('pagehide', () => letGo()); addEventListener('online', () => { if (view !== 'code' && code) { if (!up) redial(); else back(); } });
 
-frame(); start(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fit(); draw(); }); setTimeout(() => { for (const a of ANIMALS) load(`./img/${a}-${me.team ?? ANIMALS.indexOf(a) % 4}.webp`).catch(() => {}); if (me.skin) load('./img/skin.webp').catch(() => {}); }, 1200);
+frame(); start(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw); setTimeout(() => { for (const a of ANIMALS) load(`./img/${a}-${me.team ?? ANIMALS.indexOf(a) % 4}.webp`).catch(() => {}); if (me.skin) load('./img/skin.webp').catch(() => {}); }, 1200);
 window.pad = { get S() { return S; }, get up() { return up; }, get slow() { return slow; }, get view() { return view; }, clk, beats, st, held, F, tv, get now() { return pad; }, redial, me }; // for tests

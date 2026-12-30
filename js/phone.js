@@ -1,8 +1,8 @@
 // The phone: pick a name, a onesie and a team (upright), then a sideways controller that changes shape with every round.
 // Messages are explained in net.js. Left thumb moves, right thumb acts, and nothing may ever stay pressed by itself.
-import { TEAMS, ANIMALS, SKINS, clamp } from './data.js?v=44e7a041';
-import { GuestLink, cleanCode } from './link.js?v=44e7a041';
-import { icon, teamIcon, has, ARROW } from './icons.js?v=44e7a041';
+import { TEAMS, ANIMALS, SKINS, clamp } from './data.js?v=1e4fbab8';
+import { GuestLink, cleanCode } from './link.js?v=1e4fbab8';
+import { icon, teamIcon, has, ARROW } from './icons.js?v=1e4fbab8';
 
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id), now = () => performance.now(), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const html = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } }, cls = (el, c, on) => el.classList.toggle(c, !!on), cap = s => s[0].toUpperCase() + s.slice(1), NTH = ['1st', '2nd', '3rd', '4th'], rank = (a, i) => a.filter(v => v > a[i]).length;
